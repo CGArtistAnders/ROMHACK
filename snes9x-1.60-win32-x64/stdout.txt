@@ -1,0 +1,6 @@
+Saving	config file	C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\snes9x-1.60-win32-x64\snes9x.conf
+No ROM file header found.
+Map_HiROMMap
+"SUPER MARIO BROS.SNES1" [checksum ok] HiROM, 16Mbits, ROM+RAM, NTSC, SRAM:0Kbits, ID:__0_, CRC32:558AAB4E
+Saving	config file	C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\snes9x-1.60-win32-x64\snes9x.conf
+Saving	config file	C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\snes9x-1.60-win32-x64\snes9x.conf
