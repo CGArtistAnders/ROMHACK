@@ -12,3 +12,6 @@ tools/*/
 
 # emulator save data
 snes9x-1.60-win32-x64/Saves/
+
+# downloaded emulator
+Mesen_2.1.1_Windows/
