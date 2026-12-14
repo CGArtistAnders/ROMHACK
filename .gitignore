@@ -1,0 +1,8 @@
+# ROMs and saves never go in git
+*.sfc
+*.smc
+*.srm
+*.sav
+# build output
+build/
+__pycache__/
