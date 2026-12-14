@@ -1,0 +1,87 @@
+================================================================================
+                    SPRITE REPLACEMENT - TESTING CHECKLIST
+================================================================================
+
+Found: First test (0x208253) FAILED
+Now testing: Remaining ROMs to find the correct offset
+
+================================================================================
+TEST THESE IN ORDER
+================================================================================
+
+Suggested testing order (most likely first):
+
+TIER 1 - Different sprite IDs at same offset:
+  ☐ test_208253__cluster0_sprite04.sfc
+  ☐ test_208253__cluster0_sprite05.sfc
+
+TIER 2 - Different clusters (most promising):
+  ☐ test_208365__cluster1_toad06.sfc ← Test this first!
+  ☐ test_208365__cluster1_sprite04.sfc
+  ☐ test_208365__cluster1_sprite05.sfc
+  ☐ test_208365__cluster1_sprite07.sfc
+
+TIER 3 - Other clusters:
+  ☐ test_2085A1__cluster2_toad06.sfc
+  ☐ test_20886F__cluster3_toad06.sfc
+  ☐ test_2088FE__cluster4_toad06.sfc
+  ☐ test_208A49__cluster5_toad06.sfc
+  ☐ test_2187F4__cluster6_toad06.sfc ← (Original second test)
+  ☐ test_2187F4__cluster6_sprite04.sfc
+  ☐ test_2187F4__cluster6_sprite05.sfc
+
+================================================================================
+HOW TO TEST EACH ROM
+================================================================================
+
+For each ROM file:
+
+1. Open SNES9X emulator
+   Path: snes9x-1.60-win32-x64\snes9x-x64.exe
+
+2. Load ROM
+   File → Open ROM
+   Select: patches\[ROM_NAME].sfc
+
+3. Start Game
+   Press Start
+   Play through intro
+
+4. Check Level 1-1
+   Look at FIRST enemy
+
+5. Record Result
+
+   WORKED? Mark ✓ above and report:
+   "SUCCESS! ROM: test_XXXXXX__[name].sfc changed the first Goomba"
+
+   FAILED? Mark ✗ above and test next one
+
+================================================================================
+SUCCESS INDICATORS
+================================================================================
+
+You'll know when we find it because the first Goomba will:
+  ✓ Look visibly different from normal
+  ✓ Different color/sprite/shape
+  ✓ Different animation style
+  ✓ Different behavior (might move differently)
+
+================================================================================
+NOTES
+================================================================================
+
+- Some ROMs might not load if the offset is wrong (that's OK)
+- If a ROM won't load, just move to next one
+- As you test, you're narrowing down the solution
+- Each test gives me data to refine the search
+- One of these WILL work!
+
+Expected: 2-5 tests should find the right one
+
+================================================================================
+
+Ready? Start with: test_208365__cluster1_toad06.sfc
+
+Good luck! 🎮
+

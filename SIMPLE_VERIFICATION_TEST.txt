@@ -1,0 +1,36 @@
+================================================================================
+                    SIMPLE VERIFICATION TESTS
+================================================================================
+
+Two test ROMs with OBVIOUS changes (easy to verify patching works):
+
+Location: patches/
+
+Test 1: SIMPLE_TEST_obvious_change.sfc
+  What changed: 100 bytes at offset 0x208300 → all 0xFF
+  Expected result: Game may crash or show glitches (proves change took effect)
+  How to test:
+    - Load in SNES9X
+    - Try to play
+    - If glitches or crashes = PATCHING WORKS ✅
+    - If plays normally = change didn't affect gameplay
+
+Test 2: SIMPLE_TEST_text_change.sfc
+  What changed: Title text "SUPER MARIO BROS" → "TEST TEST TEST TEST"
+  Expected result: Title screen shows different text
+  How to test:
+    - Load in SNES9X
+    - Look at title screen
+    - If text shows "TEST TEST TEST TEST" = PATCHING WORKS ✅
+    - If shows normal title = change didn't work
+
+================================================================================
+
+TEST THESE FIRST to verify the patching mechanism actually works.
+
+If either of these shows the expected change, then patching IS working.
+
+If NEITHER shows changes, then there's an issue with the patching tool itself.
+
+Report back what you see! 🎯
+

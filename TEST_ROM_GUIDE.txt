@@ -1,0 +1,114 @@
+================================================================================
+                      TEST ROM GUIDE - SPRITE REPLACEMENT
+================================================================================
+
+What we're doing:
+  Finding the correct ROM offset for the first Goomba sprite
+
+How it works:
+  I created test ROMs with the Goomba sprite byte changed
+  You test each one in SNES9X emulator
+  When the first Goomba looks different = we found it!
+
+================================================================================
+TEST ROMS CREATED
+================================================================================
+
+Location: C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\patches\
+
+Files:
+  ✓ test_208253__cluster0_toad06.sfc
+  ✓ test_2187F4__cluster6_toad06.sfc
+
+================================================================================
+HOW TO TEST (Step by Step)
+================================================================================
+
+For Each Test ROM:
+
+1. LOAD IN SNES9X
+   - Open snes9x-x64.exe
+   - File → Open ROM
+   - Navigate to: patches\test_XXXXXX__[name].sfc
+   - Click Open
+
+2. START GAME
+   - Press Start when prompted
+   - Let intro play
+   - Reach Level 1-1 (first playable level)
+
+3. OBSERVE FIRST ENEMY
+   - Look at the FIRST enemy that appears
+   - Original = small walking creature (Goomba)
+   - If changed = different sprite/color/behavior
+
+4. COMPARE
+   - Is it different from normal Goomba?
+   - Different sprite? Different color? Different animation?
+   - If YES → Take a screenshot + note the filename!
+   - If NO → Try next ROM
+
+5. REPEAT
+   - Load next test ROM
+   - Follow steps 2-4
+
+================================================================================
+SUCCESS INDICATOR
+================================================================================
+
+You'll know when we found it because:
+  ✓ First enemy in Level 1-1 is visibly different
+  ✓ Not the normal Goomba appearance
+  ✓ Might be:
+    - Toad (mushroom-shaped)
+    - Different colored sprite
+    - Different animation pattern
+    - Completely different enemy type
+
+================================================================================
+WHAT TO REPORT BACK
+================================================================================
+
+When you find the working ROM, tell me:
+
+  Example:
+  "Test ROM: test_208253__cluster0_toad06.sfc
+   Result: WORKS! First Goomba became a Toad
+   Sprite looks like: [red mushroom] standing on ground
+   Behavior: [walked left like normal]"
+
+This tells me:
+  - The correct offset: 0x208253
+  - The correct sprite ID: 0x06 (is Toad)
+  - The behavior: inherits Goomba movement
+
+================================================================================
+QUICK REFERENCE
+================================================================================
+
+Sprite Type IDs (what we're testing):
+  Original: 0x02 = Goomba (small brown creature)
+  Test 1:   0x06 = ??? (we're testing this)
+
+ROM Offsets (what we're testing):
+  Cluster 0: 0x208253
+  Cluster 6: 0x2187F4
+
+================================================================================
+IF NONE WORK
+================================================================================
+
+If none of these test ROMs work:
+  1. Tell me what you observed
+  2. I'll expand testing to more offsets
+  3. We'll keep iterating until we find it
+
+No time wasted - each test gives us data!
+
+================================================================================
+
+Ready to test? Start with:
+  test_208253__cluster0_toad06.sfc
+
+Let me know what happens! 🎮
+
