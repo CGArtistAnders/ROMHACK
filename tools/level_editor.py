@@ -6,6 +6,9 @@ not the tile graphics. Data format = NES SMB1 area objects stored in the ROM.
 Usage:  python tools/level_editor.py [rom.sfc]
 Mouse:  click = select object / set cursor, drag = move, double-click empty = add object
 Keys:   Delete = remove, arrows = nudge, Ctrl+Z = undo, Ctrl+S = save ROM as...
+Background: right panel 'Area background / header' (per area), 'Change terrain + background' /
+        'Change foreground / bg colour' objects (mid-level), and Background > Edit scenery patterns
+        (global cloud / mountain / tree layouts shared by all areas).
 """
 import os, sys, tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -47,6 +50,12 @@ class Editor(tk.Tk):
         em = tk.Menu(m, tearoff=0); m.add_cascade(label='Edit', menu=em)
         em.add_command(label='Undo  (Ctrl+Z)', command=self.do_undo)
         em.add_command(label='Revert area to ROM version', command=self.revert_area)
+        bm = tk.Menu(m, tearoff=0); m.add_cascade(label='Background', menu=bm)
+        bm.add_command(label='Edit scenery patterns (global)...', command=self.open_bscene_editor)
+        bm.add_command(label='Insert terrain/background change at cursor',
+                       command=lambda: self.add_obj(kind='alter'))
+        bm.add_command(label='Insert foreground/bg colour change at cursor',
+                       command=lambda: self.add_obj(kind='alter_fg'))
         vm = tk.Menu(m, tearoff=0); m.add_cascade(label='Zoom', menu=vm)
         for z in (1, 2, 3): vm.add_command(label=f'{z}x', command=lambda z=z: self.set_zoom(z))
 
@@ -83,6 +92,8 @@ class Editor(tk.Tk):
         right = ttk.Frame(pw, width=300); pw.add(right, weight=0)
         hf = ttk.LabelFrame(right, text='Area background / header'); hf.pack(fill='x', padx=4, pady=4)
         self.hv = {}
+        self.atype_v = tk.StringVar()
+        ttk.Label(hf, textvariable=self.atype_v, foreground='#555', wraplength=280).pack(anchor='w')
         def combo(parent, label, vals, key):
             r = ttk.Frame(parent); r.pack(fill='x', pady=1)
             ttk.Label(r, text=label, width=17).pack(side='left')
@@ -92,6 +103,7 @@ class Editor(tk.Tk):
         combo(hf, 'Terrain', L.TERRAIN_NAMES, 'terrain')
         combo(hf, 'Background scenery', L.BGSCENE_NAMES, 'bgscene')
         combo(hf, 'Foreground / bg col', L.FG_NAMES, 'fg')
+        ttk.Button(hf, text='Edit scenery pattern...', command=self.open_bscene_editor).pack(anchor='e', pady=2)
         combo(hf, 'Ledge style', L.STYLE_NAMES, 'style')
         combo(hf, 'Timer', L.TIME_NAMES, 'time')
         combo(hf, 'Entrance (0-7)', [str(i) for i in range(8)], 'entrance')
@@ -106,9 +118,19 @@ class Editor(tk.Tk):
         for key, label in (('x', 'Column (abs)'), ('row', 'Row (0-11)'), ('param', 'Length'), ('param2', 'Background')):
             r = ttk.Frame(of); r.pack(fill='x', pady=1)
             lb = ttk.Label(r, text=label, width=14); lb.pack(side='left')
-            v = tk.IntVar(); s = ttk.Spinbox(r, from_=0, to=255, textvariable=v, width=6, command=self.on_obj_edit)
+            v = tk.IntVar(); s = ttk.Spinbox(r, from_=0, to=511 if key == 'x' else 255, textvariable=v, width=6,
+                                             command=self.on_obj_edit)
             s.pack(side='left'); s.bind('<Return>', self.on_obj_edit); s.bind('<FocusOut>', self.on_obj_edit)
             self.sp[key] = (v, s, lb, r)
+        # named pickers for the background-changing objects (replace raw number spinboxes)
+        self.oc = {}
+        for key, label, vals in (('a_terr', 'Terrain', L.TERRAIN_NAMES), ('a_bg', 'Background', L.BGSCENE_NAMES),
+                                 ('a_fg', 'Fg / bg colour', L.FG_NAMES)):
+            r = ttk.Frame(of)
+            ttk.Label(r, text=label, width=14).pack(side='left')
+            v = tk.StringVar(); cb = ttk.Combobox(r, textvariable=v, values=vals, state='readonly', width=24)
+            cb.pack(side='left'); cb.bind('<<ComboboxSelected>>', self.on_obj_edit)
+            self.oc[key] = (v, vals, r)
         bf = self.btnf = ttk.Frame(of); bf.pack(fill='x', pady=4)
         ttk.Button(bf, text='Delete', command=self.delete_obj).pack(side='left')
         ttk.Button(bf, text='Duplicate', command=self.dup_obj).pack(side='left', padx=4)
@@ -156,6 +178,7 @@ class Editor(tk.Tk):
     def commit(self):
         """Write the current area into the in-memory ROM image."""
         if self.area is None: return True
+        if self.area.key() == self.orig_area.key(): return True   # untouched: keep original bytes exactly
         try: self.rom.save_area(self.area_idx, self.area)
         except ValueError as e:
             messagebox.showerror('Area too large', f'{e}\n\nRemove objects or shorten the level before switching/saving.')
@@ -208,15 +231,29 @@ class Editor(tk.Tk):
         if not o: return
         self.push_undo()
         newkey = LABEL2KEY[self.kind_v.get()] if self.kind_v.get() in LABEL2KEY else o.kind
-        if newkey != o.kind:
+        kind_changed = newkey != o.kind
+        if kind_changed:
             o.kind = newkey; o.raw = None
         _, fam, code, hasrow, pl, pmax = L.K[o.kind]
+        if o.kind in ('alter', 'alter_fg'):
+            try: o.x = max(0, min(511, self.sp['x'][0].get()))
+            except tk.TclError: pass
+            o.row = 14
+            if kind_changed:   # fresh defaults: alter keeps what is active there, fg change = none
+                o.param, o.param2 = self.active_bg_at(o.x) if o.kind == 'alter' else (0, 0)
+            else:
+                def pick(k, d):
+                    v, vals, _ = self.oc[k]
+                    return vals.index(v.get()) if v.get() in vals else d
+                if o.kind == 'alter': o.param = pick('a_terr', o.param); o.param2 = pick('a_bg', o.param2)
+                else: o.param = pick('a_fg', o.param)   # param2 holds unused bits; preserved
+            self.refresh(); return
         try:
-            o.x = max(0, min(255, self.sp['x'][0].get()))
+            o.x = max(0, min(511, self.sp['x'][0].get()))   # 32 pages max (page ctrl is 5 bits)
             if hasrow: o.row = max(0, min(11, self.sp['row'][0].get()))
             else: o.row = {'C': 12, 'F': 15, 'D': 13, 'A': 14, 'B': 14}.get(fam, o.row)
             o.param = max(0, min(pmax, self.sp['param'][0].get())) if pmax else 0
-            o.param2 = max(0, min(3, self.sp['param2'][0].get())) if o.kind == 'alter' else 0
+            o.param2 = 0
         except tk.TclError: pass
         self.refresh()
 
@@ -225,11 +262,13 @@ class Editor(tk.Tk):
         r = min(row, 11) if hasrow else {'C': 12, 'F': 15, 'D': 13, 'A': 14, 'B': 14}.get(fam, 0)
         return L.Obj(col, kind, r, 0, 0)
 
-    def add_obj(self, col=None, row=None):
+    def add_obj(self, col=None, row=None, kind=None):
         if col is None: col, row = self.cursor
-        kind = LABEL2KEY[self.new_v.get()]
+        kind = kind or LABEL2KEY[self.new_v.get()]
         self.push_undo()
         o = self.new_obj_at(kind, col, row)
+        if kind == 'alter':   # default to what is already active here, so inserting it changes nothing yet
+            o.param, o.param2 = self.active_bg_at(col)
         # insert after the last object with x <= col so stream order stays sensible
         pos = len(self.area.objs)
         for i, ob in enumerate(self.area.objs):
@@ -323,7 +362,11 @@ class Editor(tk.Tk):
             r = 1 + s
             self.hits.append((c, r, idx))
             self.canvas.create_rectangle(c * cs, r * cs, c * cs + cs, r * cs + cs // 2, fill='#c0392b', outline='#fff')
-            self.canvas.create_text(c * cs + 2, r * cs + 2, text=SHORT.get(kind, '?'), anchor='nw', fill='#fff',
+            o = a.objs[idx]
+            txt = {'alter': f'T{o.param:X}B{o.param2}', 'alter_fg': f'FG{o.param}'}.get(kind, SHORT.get(kind, '?'))
+            if kind in ('alter', 'alter_fg'):   # green line = where the background setting changes
+                self.canvas.create_line(c * cs, 0, c * cs, 13 * cs, fill='#2ecc71', width=2)
+            self.canvas.create_text(c * cs + 2, r * cs + 2, text=txt, anchor='nw', fill='#fff',
                                     font=('TkDefaultFont', 7, 'bold'))
         self.redraw_overlay()
         # header widgets
@@ -333,6 +376,7 @@ class Editor(tk.Tk):
                    'time': a.time, 'entrance': a.entrance}[key]
             v.set(vals[val])
         self.loading = False
+        self.atype_v.set(f'Area type: {L.AREA_TYPES[a.atype]} (fixed by the area slot; picks palette + ground tiles)')
         # object list
         self.tree.delete(*self.tree.get_children())
         for i, o in enumerate(a.objs):
@@ -349,7 +393,8 @@ class Editor(tk.Tk):
 
     def param_text(self, o):
         pl = L.K[o.kind][4]
-        if o.kind == 'alter': return f'terr {o.param} bg {o.param2}'
+        if o.kind == 'alter': return f'terr {o.param:X} / {L.BGSCENE_NAMES[o.param2][2:]}'
+        if o.kind == 'alter_fg': return L.FG_NAMES[o.param]
         return f'{pl} {o.param}' if pl else ''
 
     def redraw_overlay(self):
@@ -382,7 +427,13 @@ class Editor(tk.Tk):
             if pmax:
                 self.sp['param'][2].config(text={'alter': 'Terrain (0-15)'}.get(o.kind, pl.capitalize()))
                 self.sp['param'][1].config(to=pmax); self.sp['param'][3].pack(fill='x', pady=1)
-            if o.kind == 'alter': self.sp['param2'][3].pack(fill='x', pady=1)
+            for k in self.oc: self.oc[k][2].pack_forget()
+            if o.kind in ('alter', 'alter_fg'):
+                self.sp['param'][3].pack_forget()
+                keys = ('a_terr', 'a_bg') if o.kind == 'alter' else ('a_fg',)
+                vals = (o.param, o.param2) if o.kind == 'alter' else (o.param,)
+                for k, val in zip(keys, vals):
+                    self.oc[k][0].set(self.oc[k][1][val]); self.oc[k][2].pack(fill='x', pady=1)
             self.btnf.pack_forget(); self.btnf.pack(fill='x', pady=4)
         else:
             self.kind_v.set('')
@@ -404,6 +455,92 @@ class Editor(tk.Tk):
             cs = 16 * self.zoom
             self.canvas.xview_moveto(max(0, (o.x * cs - 200)) / (len(self.owner) * cs))
             self.redraw_overlay(); self.load_obj_panel()
+
+    # ---------------------------------------------------------------- background helpers
+    def active_bg_at(self, col):
+        """(terrain, bgscene) in effect just before column col (header + earlier alter objects)."""
+        t, b = self.area.terrain, self.area.bgscene
+        for o in sorted(self.area.objs, key=lambda o: o.x):
+            if o.x >= col: break
+            if o.kind == 'alter': t, b = o.param, o.param2
+        return t, b
+
+    def open_bscene_editor(self):
+        if self.rom is not None and self.area is not None: BSceneEditor(self)
+
+    def bscene_changed(self):
+        self.R.reload_tables(); self.refresh(keep_scroll=True)
+
+
+class BSceneEditor(tk.Toplevel):
+    """Edit the global BackSceneryData patterns: 48-column (3-page) repeating layouts for
+    clouds / mountains+bushes / trees+fences. One item (up to 3 metatiles tall) per column."""
+    def __init__(self, ed):
+        super().__init__(ed); self.ed = ed; self.rom = ed.rom
+        self.title('Background scenery patterns (GLOBAL - affects every area using that type)')
+        self.zoom = 2; self.col = 0; self.loading = False
+        top = ttk.Frame(self); top.pack(fill='x', padx=4, pady=4)
+        ttk.Label(top, text='Pattern').pack(side='left')
+        cur = ed.area.bgscene or 1
+        self.type_v = tk.StringVar(value=L.BGSCENE_NAMES[cur])
+        cb = ttk.Combobox(top, textvariable=self.type_v, values=L.BGSCENE_NAMES[1:], state='readonly', width=24)
+        cb.pack(side='left', padx=4); cb.bind('<<ComboboxSelected>>', lambda e: self.redraw())
+        ttk.Button(top, text='Revert this pattern to ROM', command=self.revert).pack(side='right')
+        cs = 16 * self.zoom
+        self.cv = tk.Canvas(self, bg='#222', highlightthickness=0, width=L.BSCENE_COLS * cs, height=13 * cs)
+        self.cv.pack(padx=4); self.cv.bind('<Button-1>', self.on_click)
+        f = ttk.Frame(self); f.pack(fill='x', padx=4, pady=4)
+        self.col_v = tk.StringVar(); ttk.Label(f, textvariable=self.col_v, width=20).pack(side='left')
+        ttk.Label(f, text='Item').pack(side='left')
+        self.item_v = tk.StringVar()
+        icb = ttk.Combobox(f, textvariable=self.item_v, values=L.BSCENE_ITEMS[:13], state='readonly', width=18)
+        icb.pack(side='left', padx=4); icb.bind('<<ComboboxSelected>>', self.on_edit)
+        ttk.Label(f, text='Top row (0-10)').pack(side='left')
+        self.row_v = tk.IntVar()
+        sp = ttk.Spinbox(f, from_=0, to=10, textvariable=self.row_v, width=4, command=self.on_edit)
+        sp.pack(side='left', padx=4); sp.bind('<Return>', self.on_edit)
+        ttk.Label(self, wraplength=L.BSCENE_COLS * cs, justify='left',
+                  text='Click a column to select it. Each pattern repeats every 3 pages (48 columns). Items are '
+                       'drawn behind terrain/objects. Edits go into the in-memory ROM - use File > Save ROM as... '
+                       'in the main window to write them.').pack(anchor='w', padx=4, pady=2)
+        self.redraw()
+
+    def bgs(self): return L.BGSCENE_NAMES.index(self.type_v.get())
+
+    def redraw(self):
+        ea = self.ed.area
+        a = L.Area(); a.set_header(bgscene=self.bgs(), terrain=1, fg=ea.fg if ea.fg >= 4 else 0)
+        a.atype = ea.atype
+        img, _, _ = self.ed.R.render(a, L.BSCENE_COLS)
+        z = self.zoom; cs = 16 * z
+        self.photo = ImageTk.PhotoImage(img.resize((img.width * z, img.height * z), Image.NEAREST))
+        self.cv.delete('all'); self.cv.create_image(0, 0, image=self.photo, anchor='nw')
+        for p in range(3):
+            self.cv.create_line(p * 16 * cs, 0, p * 16 * cs, 13 * cs, fill='#fff', dash=(2, 4))
+        row, item = self.rom.bscene_pattern(self.bgs())[self.col]
+        self.cv.create_rectangle(self.col * cs, 0, self.col * cs + cs, 13 * cs, outline='#00ffff', width=2)
+        if item:
+            self.cv.create_rectangle(self.col * cs, row * cs, self.col * cs + cs, min(row + 3, 11) * cs,
+                                     outline='#ffff00', width=2)
+        self.loading = True
+        self.col_v.set(f'Column {self.col}  (p{self.col // 16} x{self.col % 16})')
+        self.item_v.set(L.BSCENE_ITEMS[item]); self.row_v.set(row)
+        self.loading = False
+
+    def on_click(self, e):
+        self.col = max(0, min(L.BSCENE_COLS - 1, int(e.x // (16 * self.zoom)))); self.redraw()
+
+    def on_edit(self, e=None):
+        if self.loading: return
+        try:
+            item = L.BSCENE_ITEMS.index(self.item_v.get()); row = max(0, min(10, int(self.row_v.get())))
+        except (ValueError, tk.TclError): return
+        if item > 12: return
+        self.rom.set_bscene(self.bgs(), self.col, row, item)
+        self.ed.bscene_changed(); self.redraw()
+
+    def revert(self):
+        self.rom.revert_bscene(self.bgs()); self.ed.bscene_changed(); self.redraw()
 
 
 if __name__ == '__main__':
