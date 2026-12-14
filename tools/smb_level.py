@@ -22,6 +22,9 @@ T_BRICKQ      = 0xBDE8   # 14
 T_MT_P0       = 0x8B10   # metatile tile tables; counts 39,46,10,6 (x4 bytes)
 MT_COUNTS     = (39, 46, 10, 6)
 T_PALETTES    = 0x8CA4   # water, ground, underground, castle (36 bytes each)
+T_SNOW_DAY    = 0x8D34   # DaySnowPaletteData   ($3F00 x4: replaces BG palette 0)
+T_SNOW_NIGHT  = 0x8D3C   # NightSnowPaletteData ($3F00 x4)
+T_BG_COLORS   = 0x85CF   # BackgroundColors: 4 by area type, then 4 by bg-colour ctrl 4-7
 T_NES_MASTER  = 0x208A14 # file offset: 64 BGR15 words
 T_BG_CHR      = 0x302000 # file offset: NES BG pattern table as SNES 4bpp
 
@@ -39,6 +42,12 @@ STYLE_NAMES = ["0 tree ledges", "1 mushroom ledges", "2 bullet bill cannons", "3
 FG_NAMES = ["0 none", "1 water", "2 castle wall", "3 over water",
             "4 bg colour 4", "5 bg colour: day", "6 bg colour: night", "7 bg colour: castle"]
 TIME_NAMES = ["0 none", "1 400", "2 300", "3 200"]
+# BackSceneryMetatiles groups (BackSceneryData byte = row << 4 | group; 0 = nothing in that column)
+BSCENE_ITEMS = ["0 (nothing)", "1 cloud left", "2 cloud middle", "3 cloud right", "4 bush left",
+                "5 bush middle", "6 bush right", "7 mountain left", "8 mountain middle",
+                "9 mountain right", "10 fence", "11 tall tree", "12 short tree",
+                "13 (invalid)", "14 (invalid)", "15 (invalid)"]
+BSCENE_COLS = 48          # each background type is a 3-page (48 column) repeating pattern
 
 # ---- object kinds ----------------------------------------------------------
 # key -> (label, family, code, rowKind, paramLabel, paramMax)
@@ -136,6 +145,9 @@ class Area:
         self.header = [(time << 6) | (entrance << 3) | fg, (style << 6) | (bgscene << 4) | terrain]
     def copy(self):
         a = Area(); a.header = list(self.header); a.objs = [o.copy() for o in self.objs]; return a
+    def key(self):
+        """Value identity (header + objects) - used to detect 'unchanged' areas."""
+        return (tuple(self.header), tuple((o.x, o.kind, o.row, o.param, o.param2, o.raw) for o in self.objs))
 
 
 def decode_objects(data):
@@ -154,7 +166,7 @@ def decode_objects(data):
             key = FAM_LOOKUP.get(('D', code))
             objs.append(Obj(x, key, 13) if key else Obj(x, 'raw', raw=(b0 & 0x0F, b1 & 0x7F)))
         elif y == 14:
-            if b1 & 0x40: objs.append(Obj(x, 'alter_fg', 14, b1 & 7))
+            if b1 & 0x40: objs.append(Obj(x, 'alter_fg', 14, b1 & 7, (b1 >> 3) & 7))  # param2 = unused bits, kept
             else: objs.append(Obj(x, 'alter', 14, lo, (b1 >> 4) & 3))
         elif y == 12 or y == 15:
             fam = 'C' if y == 12 else 'F'
@@ -188,7 +200,7 @@ def encode_objects(objs):
         elif fam == 'F': b0 = (xc << 4) | 15; b1 = (code << 4) | o.param
         elif fam == 'D': b0 = (xc << 4) | 13; b1 = 0x40 | code
         elif fam == 'A': b0 = (xc << 4) | 14; b1 = (o.param2 << 4) | o.param
-        elif fam == 'B': b0 = (xc << 4) | 14; b1 = 0x40 | (o.param & 7)
+        elif fam == 'B': b0 = (xc << 4) | 14; b1 = 0x40 | ((o.param2 & 7) << 3) | (o.param & 7)
         out += bytes([b0, b1 | flag])
     out.append(0xFD)
     return bytes(out)
@@ -207,6 +219,7 @@ class Rom:
         hi = d[n2f(T_AREADATA_HI):n2f(T_AREADATA_HI) + n]
         self.area_ptr = [lo[i] | (hi[i] << 8) for i in range(n)]
         self.sanity()
+        self.orig_bscene = bytes(d[n2f(T_BSCENE_DATA):n2f(T_BSCENE_DATA) + 3 * BSCENE_COLS])
         self.chr = None
         self._palette_cache = {}
 
@@ -217,6 +230,9 @@ class Rom:
             assert 0x8000 <= p < 0x10000
         for off in (0, 36, 72, 108):
             assert d[n2f(T_PALETTES) + off:n2f(T_PALETTES) + off + 3] == b'\x3f\x00\x20'
+        for a in (T_SNOW_DAY, T_SNOW_NIGHT):
+            assert d[n2f(a):n2f(a) + 3] == b'\x3f\x00\x04', "snow palettes not where expected"
+        assert d[n2f(T_BG_COLORS) - 4:n2f(T_BG_COLORS)] == b'\x00\x09\x0a\x04', "BGColorCtrl_Addr not found"
 
     # area index helpers
     def area_type(self, idx):
@@ -261,6 +277,22 @@ class Rom:
     def write(self, path):
         open(path, 'wb').write(self.data)
 
+    # ---- global background-scenery patterns (shared by every area using that type) ----
+    def bscene_pattern(self, bgs):
+        """bgs 1-3 -> list of 48 (row, item) pairs; item 0 = empty column."""
+        base = n2f(T_BSCENE_DATA) + (bgs - 1) * BSCENE_COLS
+        return [(v >> 4, v & 15) for v in self.data[base:base + BSCENE_COLS]]
+    def set_bscene(self, bgs, col, row, item):
+        if not (1 <= bgs <= 3 and 0 <= col < BSCENE_COLS and 0 <= row < 16 and 0 <= item <= 12):
+            raise ValueError("bad background scenery value")
+        # item 0 must be a 0 byte: the game skips a column only when the whole byte is 0
+        self.data[n2f(T_BSCENE_DATA) + (bgs - 1) * BSCENE_COLS + col] = (row << 4) | item if item else 0
+    def revert_bscene(self, bgs=None):
+        base = n2f(T_BSCENE_DATA)
+        for t in ((bgs,) if bgs else (1, 2, 3)):
+            o = (t - 1) * BSCENE_COLS
+            self.data[base + o:base + o + BSCENE_COLS] = self.orig_bscene[o:o + BSCENE_COLS]
+
     # ---- graphics -----------------------------------------------------
     def tables(self):
         d = self.data
@@ -285,13 +317,15 @@ class Rom:
         return ((w & 31) * 255 // 31, ((w >> 5) & 31) * 255 // 31, ((w >> 10) & 31) * 255 // 31)
 
     def area_palette(self, atype, fg):
+        """Mirror of SMBDIS GetAreaPalette + GetBackgroundColor (header fg bits = bg colour ctrl if >= 4)."""
         d = self.data
         base = n2f(T_PALETTES) + atype * 36 + 3
-        if fg == 7: base = n2f(T_PALETTES) + 3 * 36 + 3
+        if fg == 7: base = n2f(T_PALETTES) + 3 * 36 + 3          # castle palette
         pals = [list(d[base + i * 4:base + i * 4 + 4]) for i in range(4)]
-        univ = [0x22, 0x22, 0x0F, 0x0F][atype]
-        if fg == 5: univ = 0x22
-        elif fg == 6: univ = 0x0F
+        if fg in (5, 6):                                            # day / night snow: BG palette 0 only
+            s = n2f(T_SNOW_DAY if fg == 5 else T_SNOW_NIGHT) + 3
+            pals[0] = list(d[s:s + 4])
+        univ = d[n2f(T_BG_COLORS) + (fg if fg >= 4 else atype)]
         return pals, univ
 
     def tile_pixels(self, n):
@@ -517,6 +551,10 @@ class Renderer:
         self._tiles = {}
         self._mt = {}
         self._key = None
+
+    def reload_tables(self):
+        """Call after editing global tables (e.g. background scenery patterns)."""
+        self.tb = self.rom.tables(); self._mt = {}; self._key = None
 
     def set_palette(self, atype, fg):
         key = (atype, fg)
