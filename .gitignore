@@ -6,3 +6,9 @@
 # build output
 build/
 __pycache__/
+
+# downloaded third-party tools (keep our own scripts in tools/ tracked)
+tools/*/
+
+# emulator save data
+snes9x-1.60-win32-x64/Saves/
