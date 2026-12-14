@@ -1,0 +1,167 @@
+================================================================================
+EMULATOR LOGGER - QUICK START
+================================================================================
+
+This tool analyzes ROMs to find which offset contains the first Goomba sprite
+so it can be verified as replaceable with Toad.
+
+
+FASTEST VERIFICATION (Recommended)
+================================================================================
+
+Analyze your test ROM (shows what sprite is at first enemy position):
+
+  PowerShell:
+    cd C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\tools
+    .\run_emulator_logger.ps1 -RomPath "sonnet_21930E__PRIORITY1_first_enemy.sfc" -Mode analyze
+
+  Python:
+    python emulator_logger.py "sonnet_21930E__PRIORITY1_first_enemy.sfc" --analyze-only
+
+  Expected output for successful patch:
+    "first_enemy": {
+      "offset": "0x219300",
+      "sprite_id": "0x06",
+      "sprite_name": "TOAD"       <-- SUCCESS!
+    }
+
+
+THREE WAYS TO TEST
+================================================================================
+
+1. ANALYZE MODE (Fastest - no emulator needed)
+   Shows what sprite is at first enemy position
+
+   .\run_emulator_logger.ps1 -RomPath "your_rom.sfc" -Mode analyze
+
+2. COMPARE MODE (Most precise - shows exact changes)
+   Compares test ROM with original to show what changed
+
+   .\run_emulator_logger.ps1 -RomPath "Super Mario Bros. SNES.sfc" -Mode compare -CompareWith "your_rom.sfc"
+
+3. RUN MODE (Live monitoring - requires emulator)
+   Launches emulator and monitors sprite loading
+
+   .\run_emulator_logger.ps1 -RomPath "your_rom.sfc" -Mode run -Timeout 60
+
+
+BATCH TEST ALL ROMS AT ONCE
+================================================================================
+
+Test all ROMs in patches/ directory and identify which have Toad:
+
+  python batch_sprite_tester.py "Super Mario Bros. SNES.sfc"
+
+Output summary:
+  - Which test ROMs have Toad
+  - Which ones still have Goomba
+  - Exact offset for each change
+
+
+KEY SPRITE IDs TO KNOW
+================================================================================
+
+0x02 = Goomba (original enemy) - what we're replacing
+0x06 = Toad (replacement) - what we want it to be
+0x03 = Koopa Troopa
+0x04 = Flying sprite
+0x05 = Bullet Bill
+
+
+SUCCESS CRITERIA
+================================================================================
+
+Your patch is successful when:
+
+1. ANALYZE mode shows:
+   "first_enemy": "TOAD" (sprite 0x06)
+
+2. COMPARE mode shows:
+   Original: 0x02 (Goomba)
+   Modified: 0x06 (TOAD)
+   Result: SUCCESS
+
+3. ROM visually shows Toad instead of Goomba when you run it
+
+
+SAVING RESULTS
+================================================================================
+
+PowerShell with output file:
+
+  .\run_emulator_logger.ps1 -RomPath "your_rom.sfc" -Mode analyze -Output "my_report.json"
+
+Python batch test with reports:
+
+  python batch_sprite_tester.py "Super Mario Bros. SNES.sfc" `
+    --output "batch_results.json" `
+    --report "batch_results.txt"
+
+
+TYPICAL WORKFLOW
+================================================================================
+
+1. Create test ROM with sprite replacement at estimated offset
+2. Run analyze mode to verify what sprite is there
+3. If not Toad, try different offset
+4. Once found, compare with original to document exact change
+5. Test visually in emulator to confirm
+
+
+COMMON OFFSETS TO TEST
+================================================================================
+
+The sprite data likely starts around one of these:
+  0x219300 - Most likely based on SNES bank structure
+  0x219000 - Nearby alternative
+  0x21A000 - Further range
+  0x220000 - Different bank
+
+If sprite not found at first offset, try next highest offset.
+
+
+TROUBLESHOOTING
+================================================================================
+
+Q: "Sprite not found in expected location"
+A: Try different offset by modifying offset in analyze_level_data()
+   Or use batch test on different ROMs to identify pattern
+
+Q: "Result shows unknown sprite 0xFF"
+A: Offset may be pointing to padding or invalid data
+   Try nearby offsets (±0x100 bytes)
+
+Q: "Emulator won't start"
+A: Use --analyze-only mode instead (doesn't need emulator)
+   Or verify SNES9X installation
+
+Q: "Report shows Goomba (0x02) still there"
+A: Patch didn't work at that offset
+   Try different offset location
+
+
+NEXT: Run these commands now
+================================================================================
+
+1. First, test a single ROM:
+   .\run_emulator_logger.ps1 -RomPath "sonnet_21930E__PRIORITY1_first_enemy.sfc" -Mode analyze
+
+2. If successful, try batch testing all ROMs:
+   python batch_sprite_tester.py "Super Mario Bros. SNES.sfc"
+
+3. If needed, compare directly:
+   .\run_emulator_logger.ps1 -RomPath "Super Mario Bros. SNES.sfc" -Mode compare -CompareWith "sonnet_21930E__PRIORITY1_first_enemy.sfc"
+
+
+MORE HELP
+================================================================================
+
+Read full documentation:
+  - EMULATOR_LOGGER_GUIDE.txt (complete documentation)
+  - Reports saved in tools/reports/ (detailed findings)
+  - Logs saved in tools/logs/ (raw output data)
+
+
+Generated: 2026-12-03
+Version: 1.0
+================================================================================

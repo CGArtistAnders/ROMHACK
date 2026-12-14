@@ -1,0 +1,386 @@
+================================================================================
+SNES9X EMULATOR LOGGER AND SPRITE ANALYZER - COMPLETE GUIDE
+================================================================================
+
+OVERVIEW
+--------
+This tool suite helps verify which ROM offset contains the first Goomba sprite
+in Super Mario Bros. SNES and confirm it can be replaced with Toad (sprite 0x06).
+
+The tools work in three modes:
+1. ANALYZE - Scan ROM data for sprite information (no emulator needed)
+2. RUN - Launch emulator with logging to monitor sprite loading live
+3. COMPARE - Compare original and test ROMs to identify changes
+
+================================================================================
+QUICK START
+================================================================================
+
+For fastest results, use ANALYZE mode on your test ROMs:
+
+PowerShell:
+  .\run_emulator_logger.ps1 -RomPath "sonnet_21930E__PRIORITY1_first_enemy.sfc" -Mode analyze
+
+Python (direct):
+  python emulator_logger.py "sonnet_21930E__PRIORITY1_first_enemy.sfc" --analyze-only
+
+This will:
+  ✓ Scan the ROM for enemy sprite data
+  ✓ Identify where the first enemy sprite is stored
+  ✓ Show if it's a Goomba, Toad, or other sprite
+  ✓ Generate a JSON report with all findings
+
+
+================================================================================
+DETAILED TOOL DESCRIPTIONS
+================================================================================
+
+1. EMULATOR_LOGGER.PY
+   Main sprite analysis engine with three functions:
+
+   A. ROMAnalyzer - Scans ROM files for sprite data
+      - Loads and analyzes ROM binary
+      - Identifies sprite IDs at specific offsets
+      - Finds sprite sequences and patterns
+      - Compares two ROMs to identify what changed
+
+   B. SpriteDatabase - References known SMB SNES sprites
+      Sprite IDs:
+        0x00 = Nothing/Empty
+        0x01 = Goomba variant
+        0x02 = Goomba (the original enemy)
+        0x03 = Koopa Troopa
+        0x04 = Flying sprite
+        0x05 = Bullet Bill
+        0x06 = TOAD (what we want!)
+        0x07 = Yoshis/Colored
+        0x08 = Unused/Boss
+        0x09 = Cheep Cheep
+        0x0A = Blooper
+        0x0B = Bomb
+
+   C. EmulatorLogger - Launches SNES9X and monitors output
+      - Runs emulator with specified ROM
+      - Captures console output
+      - Looks for level/sprite loading indicators
+      - Logs all activity with timestamps
+
+2. RUN_EMULATOR_LOGGER.PS1
+   PowerShell wrapper for easy use
+   Features:
+   - Automatic path resolution
+   - Three testing modes (analyze, run, compare)
+   - Automatic output file generation
+   - Colored console output
+   - Error handling and validation
+
+3. BATCH_SPRITE_TESTER.PY
+   Test multiple ROMs at once
+   - Finds all test ROMs automatically
+   - Compares each against original
+   - Identifies which ones have Toad
+   - Generates comprehensive report
+   - Maps sprite IDs across test ROMs
+
+================================================================================
+USAGE EXAMPLES
+================================================================================
+
+EXAMPLE 1: Analyze a single test ROM
+-----------
+PowerShell:
+  cd C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\tools
+  .\run_emulator_logger.ps1 -RomPath "sonnet_21930E__PRIORITY1_first_enemy.sfc" -Mode analyze
+
+Output will show:
+  - ROM size and analysis start offset
+  - First enemy sprite ID and location
+  - First Toad location (if present)
+  - Sprite sequence found in the ROM
+  - Test result (SUCCESS if Toad is first enemy, FAIL if still Goomba)
+
+
+EXAMPLE 2: Run emulator with live monitoring (30 seconds)
+-----------
+PowerShell:
+  .\run_emulator_logger.ps1 `
+    -RomPath "sonnet_21930E__PRIORITY1_first_enemy.sfc" `
+    -Mode run `
+    -Timeout 60
+
+This will:
+  - Launch SNES9X with the ROM
+  - Monitor output for 60 seconds
+  - Look for Level 1-1 loaded messages
+  - Detect first enemy sprite access
+  - Save log file to logs/ directory
+
+
+EXAMPLE 3: Compare original and test ROM
+-----------
+PowerShell:
+  .\run_emulator_logger.ps1 `
+    -RomPath "Super Mario Bros. SNES.sfc" `
+    -Mode compare `
+    -CompareWith "sonnet_test.sfc"
+
+Output will show:
+  - Exact offset(s) that changed
+  - Original sprite ID
+  - New sprite ID and name
+  - Result (SUCCESS if Toad, FAIL if still Goomba)
+
+
+EXAMPLE 4: Batch test all ROMs
+-----------
+Python:
+  python batch_sprite_tester.py "Super Mario Bros. SNES.sfc"
+
+This will:
+  - Find all test ROMs in patches/ directory
+  - Test each one automatically
+  - Identify which ones have Toad
+  - Generate detailed report showing:
+    * Total tests run
+    * How many found Toad
+    * Which ROMs failed (still Goomba)
+    * Sprite ID mapping across all tests
+
+
+EXAMPLE 5: Batch test with specific directory
+-----------
+Python:
+  python batch_sprite_tester.py "Super Mario Bros. SNES.sfc" --test-dir "my_test_roms"
+
+
+EXAMPLE 6: Save reports to files
+-----------
+PowerShell:
+  $output = "C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\tools\reports\analysis_$(Get-Date -Format yyyyMMdd_HHmmss).json"
+  .\run_emulator_logger.ps1 `
+    -RomPath "sonnet_test.sfc" `
+    -Mode analyze `
+    -Output $output
+
+Python:
+  python batch_sprite_tester.py "Super Mario Bros. SNES.sfc" `
+    --output "batch_results.json" `
+    --report "batch_results.txt"
+
+
+================================================================================
+UNDERSTANDING THE OUTPUT
+================================================================================
+
+Analysis Report (JSON format):
+{
+  "timestamp": "2026-12-03T12:34:56.789",
+  "rom_analysis": {
+    "rom_path": "C:\\...\\test_rom.sfc",
+    "rom_size": 262144,
+    "analysis_start_offset": 2173696,
+    "first_enemy": {
+      "offset": "0x219300",
+      "offset_hex": "0x219300",
+      "sprite_id": 6,
+      "sprite_id_hex": "0x06",
+      "sprite_name": "TOAD",    <-- SUCCESS!
+      "is_enemy": false,
+      "is_toad": true
+    },
+    "first_toad": {
+      "offset": "0x219300",
+      "sprite_id": 6,
+      "sprite_name": "TOAD"
+    },
+    "sprite_sequence": [
+      { ... first 10 sprites found ... }
+    ]
+  },
+  "summary": {
+    "first_enemy": {
+      "offset": "0x219300",
+      "sprite_id": "0x06",
+      "sprite_name": "TOAD"
+    },
+    "test_result": "SUCCESS - Toad is first enemy",
+    ...
+  }
+}
+
+Key Fields:
+- offset: Memory offset where sprite is found
+- sprite_id: Hexadecimal sprite ID (0x06 = Toad)
+- sprite_name: Human-readable sprite name
+- test_result: Overall result (SUCCESS/FAIL/UNKNOWN)
+
+
+Comparison Report:
+Shows:
+- Exact offset where ROM changed
+- Original byte value and sprite ID
+- Modified byte value and sprite ID
+- Whether it's a successful Toad replacement
+
+
+Batch Test Report:
+Shows:
+- Total number of test ROMs
+- How many successfully have Toad
+- How many failed (still Goomba)
+- Detailed results for each ROM
+- Sprite ID mapping table
+
+
+================================================================================
+TECHNICAL DETAILS
+================================================================================
+
+Sprite Analysis Method:
+1. Load ROM binary data
+2. Start scanning from offset 0x219300 (known level data area)
+3. Read each byte and interpret as sprite ID
+4. Cross-reference with sprite database
+5. Identify first enemy and first Toad
+6. Generate report
+
+ROM Comparison Method:
+1. Load original ROM
+2. Load test ROM
+3. Compare byte-by-byte
+4. Identify all differences
+5. Analyze changed bytes as sprite IDs
+6. Determine if change is successful
+
+Memory Ranges:
+- 0x20000: Approximate start of level data
+- 0x219300: Known enemy sprite data location
+- 0x219300+0x1000: Safe scan range for initial enemies
+
+
+Sprite ID Reference:
+0x02 = Goomba (original enemy) - what we're trying to replace
+0x06 = Toad (replacement) - what we want it to be
+Other IDs indicate different enemy types
+
+
+Known Limitations:
+1. SNES9X 1.60 on Windows doesn't provide CPU trace logs easily
+2. Live monitoring depends on emulator console output
+3. Static ROM analysis is most reliable method
+4. Some sprite data may be loaded dynamically from other ROM areas
+5. Offset 0x219300 is estimated - may vary by ROM revision
+
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+Problem: "ROM not found"
+Solution: Provide full path or place ROM in ROMHack directory
+
+Problem: "Emulator not found"
+Solution: Check SNES9X installation at:
+  C:\Users\aal\OneDrive - Trackman\Desktop\ROMHack\snes9x-1.60-win32-x64\snes9x-x64.exe
+
+Problem: No sprite data found in ROM
+Solution: Offset 0x219300 may be incorrect. Try:
+  - Analyzing level data from different offset
+  - Using compare mode to find actual sprite locations
+  - Examining ROM with hex editor
+
+Problem: Results don't match expected sprite ID
+Solution:
+  - Sprite ID database may be incomplete
+  - Sprite may be at different offset than 0x219300
+  - ROM may use different sprite encoding
+  - Try comparing multiple ROMs to find pattern
+
+Problem: Emulator won't launch
+Solution:
+  - Check if SNES9X path is correct
+  - Run SNES9X manually to verify it works
+  - Check if ROM format is supported (.sfc, .smc, .zip)
+  - Try running with --analyze-only instead (doesn't need emulator)
+
+
+================================================================================
+BEST PRACTICES
+================================================================================
+
+1. Always keep backup of original ROM
+2. Test one ROM at a time first
+3. Use ANALYZE mode for quick verification
+4. Use COMPARE mode to identify exact changes
+5. Use BATCH mode to test multiple offset candidates
+6. Save all reports for comparison
+7. Document successful offsets found
+8. Check multiple sprite IDs if first attempt fails
+9. Monitor emulator output for unexpected behavior
+10. Cross-validate findings across multiple test ROMs
+
+
+================================================================================
+NEXT STEPS
+================================================================================
+
+After using these tools:
+
+1. Identify the correct sprite offset
+   - Run ANALYZE on all test ROMs
+   - Look for one where "first_enemy" is Toad (0x06)
+   - Note the offset where change occurred
+
+2. Verify the offset works
+   - Use COMPARE to confirm original→new sprite ID
+   - Test with emulator to see visual result
+
+3. Document findings
+   - Save successful offset
+   - Note which sprite ID was replaced
+   - Record any special behavior
+
+4. Update patching tools
+   - Use successful offset for future patches
+   - Update sprite database if needed
+   - Create template for other ROM hacks
+
+5. Further investigation if needed
+   - Check if multiple enemies need separate offsets
+   - Verify behavior in different levels
+   - Test with different sprite IDs
+
+
+================================================================================
+FILE STRUCTURE
+================================================================================
+
+tools/
+  emulator_logger.py              - Main analysis engine
+  batch_sprite_tester.py          - Batch testing tool
+  run_emulator_logger.ps1         - PowerShell wrapper
+  EMULATOR_LOGGER_GUIDE.txt       - This file
+
+  reports/                        - Output reports directory
+    sprite_analysis_*.json        - Analysis reports
+    batch_results_*.json          - Batch test results
+
+  logs/                           - Emulator logs directory
+    snes9x_*.log                  - Emulator output logs
+
+
+================================================================================
+CONTACT & SUPPORT
+================================================================================
+
+For issues or questions:
+1. Check troubleshooting section above
+2. Review analysis reports for clues
+3. Try different offset ranges if sprite not found
+4. Use hex editor to manually verify ROM data
+5. Run multiple test ROMs to identify patterns
+
+
+Generated: 2026-12-03
+Version: 1.0
+================================================================================
